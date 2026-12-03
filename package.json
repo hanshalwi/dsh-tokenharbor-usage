@@ -1,8 +1,8 @@
 {
   "name": "dsh-tokenharbor-usage",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "TokenHarbor weekly allowance in the sidebar: paid Pass and free-model usage.",
+  "description": "TokenHarbor weekly allowance in the sidebar: paid Pass, free-model usage, and the countdown to reset.",
   "license": "MIT",
   "keywords": [
     "dsh",

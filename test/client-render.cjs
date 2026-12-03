@@ -112,6 +112,29 @@ const states = {
   exhausted: { status: 'ready', usage: { ...sample, planUsedPercent: 100, planExhausted: true, freeUsedPercent: 100, freeExhausted: true }, busy: false },
 }
 
+/** Resolve function components once, so the tree can be walked and searched twice. */
+function expand(node) {
+  if (node === null || node === undefined || typeof node !== 'object') return node
+  if (Array.isArray(node)) return node.map(expand)
+  const { type, props } = node
+  if (typeof type === 'function') return expand(type(props))
+  return { type, props: { ...props, children: expand(props?.children) } }
+}
+
+/** First element in the expanded tree whose className contains `cls`. */
+function findByClass(node, cls) {
+  if (node === null || node === undefined || typeof node !== 'object') return undefined
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findByClass(child, cls)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  if (typeof node.props?.className === 'string' && node.props.className.split(' ').includes(cls)) return node
+  return findByClass(node.props?.children, cls)
+}
+
 /**
  * Hook order inside the chip: 0 useUsage state, 1 its useCallback, 2 its
  * useEffect, 3 open, 4 anchor, 5 now, then useRef and the remaining effects.
@@ -121,8 +144,9 @@ function render(state, { open = false, wide = true, anchor } = {}) {
   overrides = { 0: state, 3: open, 4: anchor, 5: Date.now() }
   const classes = []
   const texts = []
-  walk(React.createElement(registered.component, { wide }), classes, texts)
-  return { classes, texts, has: (cls) => classes.some((entry) => entry.split(' ').includes(cls)) }
+  const root = expand(React.createElement(registered.component, { wide }))
+  walk(root, classes, texts)
+  return { root, classes, texts, has: (cls) => classes.some((entry) => entry.split(' ').includes(cls)) }
 }
 
 const checks = []
@@ -139,18 +163,33 @@ check('closed chip shows the name and both percentages', () => {
   assert.ok(closedWide.texts.includes('TokenHarbor'))
   assert.ok(closedWide.texts.includes('20% · 14%'))
 })
+check('closed chip carries the reset countdown on its own line', () => {
+  assert.ok(closedWide.has('thu-chip__meta'))
+  assert.ok(closedWide.texts.includes('Resets in 6d 3h'))
+})
 check('closed chip renders no popover', () => assert.equal(closedWide.has('thu-popover'), false))
-check('closed chip names both pools in its tooltip', () =>
-  assert.ok(closedWide.texts.includes('title=Pass 20% · Free 14%')))
+check('closed chip names both pools and the countdown in its tooltip', () =>
+  assert.ok(closedWide.texts.includes('title=Pass 20% · Free 14% · Resets in 6d 3h')))
 
 const closedRail = render(states.ready, { wide: false })
 check('collapsed rail drops the text', () => {
   assert.equal(closedRail.has('thu-chip--wide'), false)
   assert.ok(!closedRail.texts.includes('TokenHarbor'))
   assert.ok(!closedRail.texts.includes('20% · 14%'))
+  assert.equal(closedRail.has('thu-chip__meta'), false)
 })
-check('collapsed rail keeps the tooltip', () =>
-  assert.ok(closedRail.texts.includes('title=Pass 20% · Free 14%')))
+check('collapsed rail keeps the countdown in its tooltip', () =>
+  assert.ok(closedRail.texts.includes('title=Pass 20% · Free 14% · Resets in 6d 3h')))
+
+const closing = render({ status: 'ready', usage: { ...sample, resetAt: new Date(Date.now() + 30_000).toISOString() }, busy: false })
+check('a window about to roll over reads as resetting now', () =>
+  assert.ok(closing.texts.includes('Resetting now')))
+
+const closedExhausted = render(states.exhausted)
+check('an exhausted chip still counts down to the reset', () => {
+  assert.ok(closedExhausted.texts.includes('100% · 100%'))
+  assert.ok(closedExhausted.texts.includes('Resets in 6d 3h'))
+})
 
 const openReady = render(states.ready, { open: true, anchor: { left: 12, bottom: 300 } })
 check('popover lists both pools, the countdown, and the models', () => {
@@ -165,6 +204,15 @@ check('popover lists both pools, the countdown, and the models', () => {
 check('popover opens with a visibility guard until measured', () => {
   const unplaced = render(states.ready, { open: true })
   assert.ok(unplaced.has('thu-popover'))
+})
+check('the popover states the reset once, with the exact moment', () => {
+  // The chip repeats the countdown, so the popover is walked on its own.
+  const classes = []
+  const texts = []
+  walk(findByClass(openReady.root, 'thu-popover'), classes, texts)
+  assert.ok(classes.some((entry) => entry.split(' ').includes('thu-reset')))
+  assert.ok(classes.some((entry) => entry.split(' ').includes('thu-reset__at')))
+  assert.equal(texts.filter((line) => line.startsWith('Resets in')).length, 1)
 })
 
 const openError = render(states.error, { open: true, anchor: { left: 12, bottom: 300 } })

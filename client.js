@@ -69,9 +69,11 @@ window.__ModuleLoader__.load({
 .thu-chip:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }
 .thu-chip__glyph { flex: none; display: block; }
 .thu-glyph__track { fill: var(--dsw-alias-state-idle-primary); fill-opacity: 0.28; }
-.thu-chip__text { flex: 1 1 auto; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.thu-chip__text { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.thu-chip__line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .thu-chip__name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .thu-chip__nums { flex: none; margin-left: auto; color: var(--dsw-alias-label-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.thu-chip__meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .thu-popover { position: fixed; z-index: 40; width: 264px; padding: 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px; background: var(--dsw-alias-bg-overlay); color: var(--dsw-alias-label-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 22%); font-family: inherit; font-size: 12px; line-height: 1.45; }
 .thu-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .thu-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 600; }
@@ -85,6 +87,8 @@ window.__ModuleLoader__.load({
 .thu-bar { height: 6px; border-radius: 3px; background: var(--dsw-alias-bg-layer-2); overflow: hidden; }
 .thu-bar__fill { height: 100%; border-radius: 3px; }
 .thu-row__note { margin-top: 4px; color: var(--dsw-alias-label-tertiary); }
+.thu-reset { display: flex; align-items: baseline; gap: 8px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.thu-reset__at { margin-left: auto; color: var(--dsw-alias-label-tertiary); }
 .thu-section__title { margin-bottom: 6px; color: var(--dsw-alias-label-secondary); }
 .thu-models { display: flex; flex-wrap: wrap; gap: 4px; }
 .thu-model { padding: 2px 6px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 11px; }
@@ -124,8 +128,9 @@ window.__ModuleLoader__.load({
       const minutes = Math.max(0, Math.floor(ms / 60_000))
       const days = Math.floor(minutes / 1440)
       const hours = Math.floor((minutes % 1440) / 60)
-      if (days > 0) return `${days}d ${hours}h`
-      if (hours > 0) return `${hours}h ${minutes % 60}m`
+      const rest = minutes % 60
+      if (days > 0) return hours === 0 ? `${days}d` : `${days}d ${hours}h`
+      if (hours > 0) return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`
       return `${minutes}m`
     }
 
@@ -133,6 +138,13 @@ window.__ModuleLoader__.load({
       const at = Date.parse(iso)
       if (Number.isNaN(at)) return ''
       return new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    }
+
+    /** The exact moment the window rolls over, for the popover's reset line. */
+    function formatMoment(iso) {
+      const at = Date.parse(iso)
+      if (Number.isNaN(at)) return ''
+      return new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
     }
 
     /** Read the host half's route; it owns the key and the cache. */
@@ -241,19 +253,24 @@ window.__ModuleLoader__.load({
         }
       }, [open])
 
+      // The countdown is on the chip itself, so it has to keep ticking while the
+      // popover is shut. A shut chip only needs minute precision; an open one
+      // reads the same number twice as often.
       useEffect(() => {
-        if (!open) return undefined
         setNow(Date.now())
-        const id = window.setInterval(() => setNow(Date.now()), TICK_MS)
+        const id = window.setInterval(() => setNow(Date.now()), open ? TICK_MS : POLL_MS)
         return () => { window.clearInterval(id) }
       }, [open])
 
       const usage = state.usage
       const remaining = usage === undefined ? Number.NaN : Date.parse(usage.resetAt) - now
-      const resetNote = () => {
+      const resetText = () => {
         if (Number.isNaN(remaining)) return undefined
-        return remaining <= 0 ? t('resetsNow') : `${t('resetsIn')} ${formatRemaining(remaining)}`
+        return remaining <= 60_000 ? t('resetsNow') : `${t('resetsIn')} ${formatRemaining(remaining)}`
       }
+
+      const reset = resetText()
+      const moment = usage === undefined ? '' : formatMoment(usage.resetAt)
 
       let body
       if (usage === undefined) {
@@ -278,7 +295,7 @@ window.__ModuleLoader__.load({
             label: usage.planName === '' ? t('pass') : `${t('pass')} · ${usage.planName}`,
             percent: usage.planUsedPercent,
             tone: toneFor(usage.planUsedPercent, 'var(--dsw-alias-brand-primary)'),
-            note: usage.planExhausted ? t('usedUp') : resetNote(),
+            note: usage.planExhausted ? t('usedUp') : undefined,
           }),
           h(UsageRow, {
             key: 'free',
@@ -288,6 +305,14 @@ window.__ModuleLoader__.load({
             note: usage.freeExhausted ? t('usedUp') : (usage.freeModelsEnabled ? undefined : t('modelsOff')),
           }),
           models,
+          // One window covers both pools, so the countdown belongs to the pair,
+          // not under the Pass row.
+          reset === undefined
+            ? null
+            : h('div', { key: 'reset', className: 'thu-reset' }, [
+                h('span', { key: 'text' }, reset),
+                moment === '' ? null : h('span', { key: 'at', className: 'thu-reset__at' }, moment),
+              ]),
           state.status === 'stale'
             ? h('div', { key: 'stale', className: 'thu-note thu-note--warn' }, state.error ?? t('failed'))
             : null,
@@ -323,6 +348,14 @@ window.__ModuleLoader__.load({
           ])
         : null
 
+      // One string feeds the tooltip and the accessible name, so the collapsed
+      // rail keeps the countdown that the wide chip shows as a second line.
+      const summary = usage === undefined
+        ? t('label')
+        : [`${t('pass')} ${percentText(usage.planUsedPercent)}`, `${t('free')} ${percentText(usage.freeUsedPercent)}`, reset]
+            .filter((part) => part !== undefined)
+            .join(' · ')
+
       return h('div', { className: 'thu-root', ref: rootRef }, [
         h('button', {
           key: 'chip',
@@ -330,10 +363,8 @@ window.__ModuleLoader__.load({
           className: wide === true ? 'thu-chip thu-chip--wide' : 'thu-chip',
           'aria-expanded': open,
           'aria-haspopup': 'dialog',
-          'aria-label': t('label'),
-          title: usage === undefined
-            ? t('label')
-            : `${t('pass')} ${percentText(usage.planUsedPercent)} · ${t('free')} ${percentText(usage.freeUsedPercent)}`,
+          'aria-label': summary,
+          title: summary,
           onClick: () => setOpen((value) => !value),
         }, [
           h(GaugeGlyph, {
@@ -344,9 +375,12 @@ window.__ModuleLoader__.load({
           }),
           wide === true
             ? h('span', { key: 'text', className: 'thu-chip__text' }, [
-                h('span', { key: 'name', className: 'thu-chip__name' }, t('chip')),
-                h('span', { key: 'nums', className: 'thu-chip__nums' },
-                  usage === undefined ? '—' : `${percentText(usage.planUsedPercent)} · ${percentText(usage.freeUsedPercent)}`),
+                h('span', { key: 'line', className: 'thu-chip__line' }, [
+                  h('span', { key: 'name', className: 'thu-chip__name' }, t('chip')),
+                  h('span', { key: 'nums', className: 'thu-chip__nums' },
+                    usage === undefined ? '…' : `${percentText(usage.planUsedPercent)} · ${percentText(usage.freeUsedPercent)}`),
+                ]),
+                reset === undefined ? null : h('span', { key: 'meta', className: 'thu-chip__meta' }, reset),
               ])
             : null,
         ]),

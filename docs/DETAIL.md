@@ -1,1 +1,1 @@
-![The TokenHarbor usage chip at the sidebar foot and the allowance popover it opens](preview.svg)
+![The chip at the sidebar foot, showing both percentages and the countdown, and the allowance popover it opens](preview.svg)

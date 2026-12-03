@@ -1,24 +1,26 @@
 # TokenHarbor usage for DeepSeek Harness
 
 A DeepSeek Harness (DSH) plugin that shows how much of your **TokenHarbor weekly
-allowance** is left — the paid **Pass** and the **free-model pool** — as a chip
-at the sidebar foot, a popover, and an agent tool.
+allowance** is left (the paid **Pass** and the **free-model pool**), how long
+until it resets, as a chip at the sidebar foot, a popover, and an agent tool.
 
-![The chip at the sidebar foot and the allowance popover it opens](docs/preview.svg)
+![The chip at the sidebar foot, showing both percentages and the countdown, and the allowance popover it opens](docs/preview.svg)
 
 ## What you get
 
 - **A chip at the sidebar foot**, beside Settings. Two bars: the top one is your
   paid Pass, the bottom one is the free-model pool. The numbers on the right are
-  the same two percentages. In the collapsed 56 px rail it shrinks to the gauge
-  and keeps both percentages in its tooltip.
-- **A popover on click**: plan name, both percentages, the reset countdown, the
-  free models the pool currently unlocks, the request count for the window, and
-  a Refresh button that bypasses the snapshot cache.
+  the same two percentages, and the line under them counts down to the weekly
+  reset. In the collapsed 56 px rail it shrinks to the gauge, and its tooltip
+  still carries both percentages and the countdown.
+- **A popover on click**: plan name, both percentages, the free models the pool
+  currently unlocks, the reset countdown with the exact moment it rolls over, the
+  request count for the window, and a Refresh button that bypasses the snapshot
+  cache.
 - **A `tokenharbor_usage` tool**, so you can ask for the same numbers in chat
   instead of clicking. It takes one optional `refresh` flag.
 
-Both pools are always shown, even at 0% — an empty pool is information too.
+Both pools are always shown, even at 0%: an empty pool is information too.
 
 ## How it reads the allowance
 
@@ -41,7 +43,7 @@ with the tool and reuses it for up to 60 seconds.
 If you already use TokenHarbor as a model provider in DSH, that credential is
 already in place: the provider's `apiKeyEnv` points at the same name, so there is
 nothing else to configure. Otherwise store the key in the Harness credential
-store under `TOKENHARBOR_API_KEY` — the same store provider keys live in. The
+store under `TOKENHARBOR_API_KEY`, the same store provider keys live in. The
 plugin asks the credentials service for it; it never reads your files directly.
 
 ## Install
@@ -56,7 +58,7 @@ use the local-bundle installer in Settings → Plugins. The bundle is linked, no
 copied, so `git pull` updates it.
 
 Reload the page; the chip appears at the sidebar foot. If it does not, toggle the
-bundle off and on in Settings → Plugins — a replaced bundle needs a fresh JS
+bundle off and on in Settings → Plugins; a replaced bundle needs a fresh JS
 module generation, which a disable/enable cycle provides.
 
 ## Security notes
@@ -67,7 +69,7 @@ module generation, which a disable/enable cycle provides.
 - The route carries no credential of its own. It refuses writes (`405`,
   `Allow: GET, HEAD`) and refuses requests another site made (`sec-fetch-site:
   cross-site` → `403`). Any other process that can reach your DSH web port can
-  still read the percentages and request count — nothing more, and nothing that
+  still read the percentages and request count, nothing more, and nothing that
   identifies your key.
 - The plugin reads no files, opens no sockets beyond that one HTTPS request, and
   stores nothing.
@@ -99,4 +101,4 @@ check every state, including the collapsed rail.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Not affiliated with TokenHarbor.
+MIT, see [LICENSE](LICENSE). Not affiliated with TokenHarbor.
